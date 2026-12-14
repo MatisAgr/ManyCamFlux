@@ -40,6 +40,7 @@ DEFAULTS = {
     "video_segment_minutes": 10,
     "models": [],  # vision model library: [{"name", "file", "classes", "threshold"}], replaced, never mutated
     "stream_urls": [],  # network cameras, next to the USB ones (camera.STREAM_URLS)
+    "ignored": [],  # device ids of cameras never opened (camera.IGNORED)
 }
 ACCENT = QColor(53, 132, 228)
 BOX_COLORS = [QColor(80, 220, 100), QColor(255, 160, 40), QColor(60, 200, 230), QColor(240, 220, 60),
@@ -265,6 +266,7 @@ class CamFluxWidget(QMainWindow):
             print_error(f"Ignoring unreadable config {CONFIG_PATH}: {e}")
             self.cfg, cams = dict(DEFAULTS), []
         camera_module.STREAM_URLS = self.cfg["stream_urls"]
+        camera_module.IGNORED = self.cfg["ignored"]
         self._store_camera_settings(cams)
         self._present = None  # camera list seen by the last sync_cameras
 
@@ -839,9 +841,9 @@ class CamFluxWidget(QMainWindow):
                     self.set_camera_model(f.camera, None)
             self.panel.refresh_models()
             self.save_config()
-            if camera_module.STREAM_URLS != self.cfg["stream_urls"]:  # network cameras come and go, USB ones stay
-                camera_module.STREAM_URLS = self.cfg["stream_urls"]
-                self.sync_cameras()
+            if (camera_module.STREAM_URLS, camera_module.IGNORED) != (self.cfg["stream_urls"], self.cfg["ignored"]):
+                camera_module.STREAM_URLS, camera_module.IGNORED = self.cfg["stream_urls"], self.cfg["ignored"]
+                self.sync_cameras()  # network and ignored cameras come and go, the other USB ones stay
             for f in self.feeds.values():
                 f.update()
 

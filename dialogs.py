@@ -376,6 +376,15 @@ class CaptureSettingsDialog(QDialog):
         self.forget.setToolTip("Delete the saved name and settings of the selected unplugged cameras")
         self.forget.clicked.connect(self._forget_selected)
         forget_row.addWidget(self.forget)
+        self.ignore = QPushButton(icon("eye-off"), " Ignore selected")
+        self.ignore.setToolTip("Never open, read or ping the selected cameras, and list them nowhere else.\n"
+                               "A USB camera is ignored by its port: any camera plugged into it is ignored.")
+        self.ignore.clicked.connect(lambda: self._set_ignored(True))
+        forget_row.addWidget(self.ignore)
+        self.unignore = QPushButton(icon("check"), " Stop ignoring")
+        self.unignore.setToolTip("Open the selected ignored cameras again")
+        self.unignore.clicked.connect(lambda: self._set_ignored(False))
+        forget_row.addWidget(self.unignore)
         forget_row.addStretch(1)
         form.addLayout(forget_row)
         cams_page.addWidget(box)
@@ -397,6 +406,7 @@ class CaptureSettingsDialog(QDialog):
         form.addWidget(hint)
         cams_page.addWidget(box)
         self.forgotten = set()  # device ids of unplugged cameras to forget, applied on OK
+        self.ignored = list(cfg["ignored"])  # applied on OK
         self._shown_rows = None
         self._fill_cameras()
         self._selection_changed()
@@ -551,27 +561,33 @@ class CaptureSettingsDialog(QDialog):
         self.resize(min(max(want.width(), 860), int(avail.width() * 0.95)), min(want.height(), int(avail.height() * 0.9)))
 
     def _fill_cameras(self):
-        """Connected cameras (live thumbnail, status), then known ones that are unplugged."""
+        """Connected cameras (live thumbnail, status), then known ones that are unplugged, then ignored ones."""
         main = self.parent()
-        rows = [(f.camera.label, dev, f.camera) for dev, f in getattr(main, "feeds", {}).items()]
-        rows += [(st.get("name", "?"), dev, None) for dev, st in getattr(main, "saved_cams", {}).items()
-                 if dev not in self.forgotten]
+        feeds, saved = getattr(main, "feeds", {}), getattr(main, "saved_cams", {})
+        rows = [(f.camera.label, dev, f.camera) for dev, f in feeds.items() if dev not in self.ignored]
+        rows += [(st.get("name", "?"), dev, None) for dev, st in saved.items()
+                 if dev not in self.forgotten and dev not in self.ignored]
+        rows += [(feeds[dev].camera.label if dev in feeds else saved.get(dev, {}).get("name", "?"), dev, "ignored")
+                 for dev in self.ignored]
         t = self.cam_table
-        if [(dev, cam is None) for _, dev, cam in rows] != self._shown_rows:  # (un)plugged or forgotten
-            self._shown_rows = [(dev, cam is None) for _, dev, cam in rows]
+        shown = [(dev, cam if cam in (None, "ignored") else "live") for _, dev, cam in rows]
+        if shown != self._shown_rows:  # (un)plugged, forgotten or (un)ignored
+            self._shown_rows = shown
             t.clearContents()
             t.setRowCount(len(rows))
             for r, (_, dev, cam) in enumerate(rows):
                 for c in range(4):
                     item = QTableWidgetItem()
-                    if cam is None:
+                    if cam is None or cam == "ignored":
                         item.setForeground(Qt.gray)
                     t.setItem(r, c, item)
                 t.item(r, 2).setText(source_label(dev) or "—")
                 t.item(r, 2).setToolTip(dev)
         for r, (name, dev, cam) in enumerate(rows):
             status, thumb = "Not connected", QIcon()
-            if cam is not None:
+            if cam == "ignored":
+                status = "Ignored: never opened"
+            elif cam is not None:
                 frame, preview = cam.frame, cam.preview
                 status = cam.status or (f"● {frame.shape[1]}×{frame.shape[0]} · {cam.fps:.0f} fps"
                                         if frame is not None else "")
@@ -584,12 +600,23 @@ class CaptureSettingsDialog(QDialog):
             t.item(r, 1).setText(name)
             t.item(r, 3).setText(status)
 
-    def _selected_unplugged(self):
+    def _selected(self, state):
         rows = {i.row() for i in self.cam_table.selectedIndexes()}
-        return [self._shown_rows[r][0] for r in rows if self._shown_rows[r][1]]
+        return [self._shown_rows[r][0] for r in rows if self._shown_rows[r][1] in state]
+
+    def _selected_unplugged(self):
+        return self._selected((None,))
 
     def _selection_changed(self):
         self.forget.setEnabled(bool(self._selected_unplugged()))
+        self.ignore.setEnabled(bool(self._selected((None, "live"))))
+        self.unignore.setEnabled(bool(self._selected(("ignored",))))
+
+    def _set_ignored(self, on):
+        devs = self._selected((None, "live") if on else ("ignored",))
+        self.ignored = self.ignored + devs if on else [d for d in self.ignored if d not in devs]
+        self._fill_cameras()
+        self._selection_changed()
 
     def _forget_selected(self):
         self.forgotten.update(self._selected_unplugged())
@@ -700,6 +727,6 @@ class CaptureSettingsDialog(QDialog):
                 "show_labels_in_screenshots": self.labels.isChecked(),
                 "adaptive_resolution": self.adaptive.isChecked(), "show_info_bar": self.info_bar.isChecked(),
                 "timelapse_duration": self.tl_duration.value(), "video_duration": self.video_duration.value(),
-                "models": self.models,
+                "models": self.models, "ignored": self.ignored,
                 "stream_urls": list(dict.fromkeys(u.strip() for u in self.stream_urls.toPlainText().splitlines()
                                                   if u.strip()))}

@@ -60,6 +60,7 @@ SIMULATED = 0  # number of synthetic cameras added to the real ones (--simulate 
 # Network cameras (cfg["stream_urls"]), next to the USB ones. Each URL is a stream FFmpeg reads (MJPEG over HTTP,
 # RTSP, HLS...) or, ending in /cams, a stream mirror's camera list (a VisionHost) adding all its cameras.
 STREAM_URLS = []
+IGNORED = []  # device ids never listed, so never opened, read or pinged (cfg["ignored"], Settings > Cameras)
 UNAVAILABLE = "Stream unavailable"  # status of a network camera that does not answer
 _mirrors = {}  # mirror list URL -> its last camera list
 
@@ -145,7 +146,8 @@ def list_cameras():
         dev = f"usb:{port}" if port else name
         if dev not in mirrored:  # a mirror owns it: opening it here would take it from the mirror
             cams.append((dev, info.description(), int(m.group(1)) if m else pos, name))
-    return cams + net + [(f"sim:{i}", f"Simulated {i + 1}", i, f"sim:{i}") for i in range(SIMULATED)]
+    sims = [(f"sim:{i}", f"Simulated {i + 1}", i, f"sim:{i}") for i in range(SIMULATED)]
+    return [c for c in cams + net + sims if c[0] not in IGNORED]
 
 
 class SimulatedCapture:

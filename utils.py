@@ -4,7 +4,7 @@ import sys
 
 from PyQt5.QtGui import QIcon
 
-VERSION = "2.3"
+VERSION = "2.4"
 REPO_URL = "https://github.com/MatisAgr/ManyCamFlux"
 
 
