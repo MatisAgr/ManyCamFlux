@@ -66,6 +66,15 @@ def test_network_cameras_next_to_usb_ones(monkeypatch):
     assert [c[0] for c in camera.list_cameras()] == ["usb:PCIROOT(0)#USB(4)", "usb:PCIROOT(0)#USB(5)"]
 
 
+def test_ignored_cameras_are_not_listed(monkeypatch):
+    import camera
+    monkeypatch.setattr(camera.QCameraInfo, "availableCameras", lambda: [])
+    monkeypatch.setattr(camera, "STREAM_URLS", [])
+    monkeypatch.setattr(camera, "SIMULATED", 3)
+    monkeypatch.setattr(camera, "IGNORED", ["sim:1"])
+    assert [c[0] for c in camera.list_cameras()] == ["sim:0", "sim:2"]
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows device tree")
 def test_usb_port_unknown_device():
     assert usb_port(r"@device:pnp:\\?\usb#vid_ffff&pid_ffff&mi_00#9&dead&0&0000#{x}\global") is None
